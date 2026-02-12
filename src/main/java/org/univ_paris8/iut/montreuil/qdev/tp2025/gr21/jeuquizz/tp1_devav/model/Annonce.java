@@ -1,35 +1,84 @@
 package org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.model;
 
-import java.time.LocalDateTime;
+import jakarta.persistence.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
-/**
- * Bean représentant une annonce (table annonce).
- */
+import java.time.Instant;
+
+@Entity
+@Table(name = "annonce")
 public class Annonce {
 
-    private int id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @NotBlank(message = "Le titre est obligatoire")
+    @Size(max = 64)
+    @Column(nullable = false, length = 64)
     private String title;
+
+    @Size(max = 256)
+    @Column(length = 256)
     private String description;
+
+    @Size(max = 64)
+    @Column(length = 64)
     private String adress;
+
+    @Size(max = 64)
+    @Email(message = "Email invalide")
+    @Column(length = 64)
     private String mail;
-    private LocalDateTime date;
+
+    @Column(nullable = false)
+    private Instant date;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AnnonceStatus status = AnnonceStatus.DRAFT;
+
+    @NotNull(message = "L'auteur est obligatoire")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private Category category;
 
     public Annonce() {
+        this.date = Instant.now();
     }
 
-    public Annonce(String title, String description, String adress, String mail) {
+    public Annonce(String title, String description, String adress, String mail, User author, Category category) {
+        this();
         this.title = title;
         this.description = description;
         this.adress = adress;
         this.mail = mail;
-        this.date = LocalDateTime.now();
+        this.author = author;
+        this.category = category;
     }
 
-    public int getId() {
+    @PrePersist
+    public void prePersist() {
+        if (date == null) {
+            date = Instant.now();
+        }
+        if (status == null) {
+            status = AnnonceStatus.DRAFT;
+        }
+    }
+
+    public Long getId() {
         return id;
     }
 
-    public void setId(int id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
@@ -65,11 +114,35 @@ public class Annonce {
         this.mail = mail;
     }
 
-    public LocalDateTime getDate() {
+    public Instant getDate() {
         return date;
     }
 
-    public void setDate(LocalDateTime date) {
+    public void setDate(Instant date) {
         this.date = date;
+    }
+
+    public AnnonceStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(AnnonceStatus status) {
+        this.status = status;
+    }
+
+    public User getAuthor() {
+        return author;
+    }
+
+    public void setAuthor(User author) {
+        this.author = author;
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    public void setCategory(Category category) {
+        this.category = category;
     }
 }

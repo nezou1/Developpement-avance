@@ -1,21 +1,30 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.model.Annonce" %>
+<%@ page import="org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.model.Category" %>
+<%@ page import="java.util.List" %>
+<%!
+    private String escapeAttr(Object o) {
+        if (o == null) return "";
+        return o.toString().replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;");
+    }
+%>
 <%
     Annonce a = (Annonce) request.getAttribute("annonce");
     if (a == null) {
         response.sendRedirect(request.getContextPath() + "/AnnonceList");
         return;
     }
+    @SuppressWarnings("unchecked")
+    List<Category> categories = (List<Category>) request.getAttribute("categories");
+    Long currentCategoryId = a.getCategory() != null ? a.getCategory().getId() : null;
 %>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Modifier l'annonce #<%= a.getId() %> – TP AIR #1</title>
+    <title>Modifier l'annonce #<%= a.getId() %> – MasterAnnonce</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } } }</script>
 </head>
@@ -23,12 +32,12 @@
 <nav class="bg-slate-900 text-white shadow-lg">
     <div class="max-w-6xl mx-auto px-4 sm:px-6">
         <div class="flex items-center justify-between h-14">
-            <a href="<%= request.getContextPath() %>/" class="text-lg font-semibold tracking-tight text-white hover:text-emerald-400 transition">TP AIR #1</a>
+            <a href="<%= request.getContextPath() %>/" class="text-lg font-semibold tracking-tight text-white hover:text-emerald-400 transition">MasterAnnonce</a>
             <div class="flex items-center gap-1 sm:gap-2">
                 <a href="<%= request.getContextPath() %>/" class="px-3 py-2 rounded-md text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">Accueil</a>
                 <a href="<%= request.getContextPath() %>/AnnonceList" class="px-3 py-2 rounded-md text-sm font-medium text-emerald-400 bg-slate-800/50">Annonces</a>
                 <a href="<%= request.getContextPath() %>/AnnonceAdd" class="px-3 py-2 rounded-md text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-500 transition">+ Ajouter</a>
-                <a href="<%= request.getContextPath() %>/test-db" class="px-3 py-2 rounded-md text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">Test BDD</a>
+                <a href="<%= request.getContextPath() %>/logout" class="px-3 py-2 rounded-md text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">Déconnexion</a>
             </div>
         </div>
     </div>
@@ -51,25 +60,34 @@
         <form method="post" action="<%= request.getContextPath() %>/AnnonceUpdate?id=<%= a.getId() %>" class="p-6 space-y-5">
             <input type="hidden" name="id" value="<%= a.getId() %>" />
             <div>
-                <label for="title" class="block text-sm font-medium text-slate-700 mb-2">Titre</label>
-                <input type="text" id="title" name="title" maxlength="64" required value="<%= a.getTitle() != null ? a.getTitle().replace("\"", "&quot;") : "" %>"
+                <label for="title" class="block text-sm font-medium text-slate-700 mb-2">Titre *</label>
+                <input type="text" id="title" name="title" maxlength="64" required value="<%= escapeAttr(a.getTitle()) %>"
                        class="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition" placeholder="Titre de l'annonce" />
             </div>
             <div>
                 <label for="description" class="block text-sm font-medium text-slate-700 mb-2">Description</label>
-                <textarea id="description" name="description" rows="4" maxlength="256" required
+                <textarea id="description" name="description" rows="4" maxlength="256"
                           class="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition resize-y placeholder-slate-400"
-                          placeholder="Décrivez votre annonce..."><%= a.getDescription() != null ? a.getDescription() : "" %></textarea>
+                          placeholder="Décrivez votre annonce..."><%= a.getDescription() != null ? escapeAttr(a.getDescription()) : "" %></textarea>
             </div>
             <div>
                 <label for="adress" class="block text-sm font-medium text-slate-700 mb-2">Adresse</label>
-                <input type="text" id="adress" name="adress" maxlength="64" required value="<%= a.getAdress() != null ? a.getAdress().replace("\"", "&quot;") : "" %>"
+                <input type="text" id="adress" name="adress" maxlength="64" value="<%= escapeAttr(a.getAdress()) %>"
                        class="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition" placeholder="Ville ou adresse" />
             </div>
             <div>
                 <label for="mail" class="block text-sm font-medium text-slate-700 mb-2">Mail</label>
-                <input type="email" id="mail" name="mail" maxlength="64" required value="<%= a.getMail() != null ? a.getMail().replace("\"", "&quot;") : "" %>"
+                <input type="email" id="mail" name="mail" maxlength="64" value="<%= escapeAttr(a.getMail()) %>"
                        class="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition" placeholder="contact@exemple.fr" />
+            </div>
+            <div>
+                <label for="categoryId" class="block text-sm font-medium text-slate-700 mb-2">Catégorie</label>
+                <select id="categoryId" name="categoryId" class="w-full rounded-xl border border-slate-200 px-4 py-3 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition">
+                    <option value="">— Aucune —</option>
+                    <% if (categories != null) for (Category c : categories) { %>
+                    <option value="<%= c.getId() %>" <%= (currentCategoryId != null && currentCategoryId.equals(c.getId())) ? "selected" : "" %>><%= escapeAttr(c.getLabel()) %></option>
+                    <% } %>
+                </select>
             </div>
             <div class="flex flex-wrap gap-3 pt-2">
                 <button type="submit" class="rounded-xl bg-emerald-600 text-white px-6 py-3 font-medium hover:bg-emerald-500 focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition">Enregistrer</button>

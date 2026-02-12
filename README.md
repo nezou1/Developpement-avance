@@ -1,90 +1,73 @@
-# TP AIR #1 – Développement Web Java EE
+# MasterAnnonce – TP AIR #1 & #2
 
-## Exercice 1 : Environnement de développement
+## TP AIR #2 – Modernisation JPA / Hibernate
 
-### 1. Tomcat
-- **Téléchargement** : https://tomcat.apache.org
-- **Configuration** : décompresser, définir `CATALINA_HOME` si besoin.
-- **Déploiement** : après `mvn package`, copier le fichier `target/tp1_DevAv.war` dans le répertoire `webapps/` de Tomcat.
+### Architecture
 
-### 2. Maven
-- **Téléchargement** : https://maven.apache.org/download.cgi
-- **Projet** : le projet utilise déjà Maven (voir `pom.xml`).
-- **Commandes utiles** :
-  - `./mvnw clean package` — construire le WAR
-  - `./mvnw clean install` — construire et installer en repo local
+L'application est structurée en **couches** :
 
-### 3. PostgreSQL
-- **Téléchargement** : https://www.postgresql.org/download/
-- **Utilisation** : à partir de l’exercice 4 (base MasterAnnonce, table annonce).
+- **Web** : Servlets (AnnonceList, AnnonceAdd, AnnonceUpdate, AnnonceDelete, AnnonceDetail, AnnoncePublish, AnnonceArchive, Login, Logout), JSP, filtre d’authentification (`AuthFilter`).
+- **Service** : `AnnonceService` — logique métier et **gestion des transactions** (aucune transaction ouverte dans les Servlets).
+- **Persistence** : Repositories JPA (JPQL uniquement, pas de JDBC) — `AnnonceRepository`, `UserRepository`, `CategoryRepository` — et `JpaUtil` pour l'`EntityManager`.
 
----
+Modèle de données :
 
-## Exercice 2 : Hello World (Servlet & JSP)
+- **User** : id, username (unique), email (unique), password, createdAt.
+- **Category** : id, label (unique).
+- **Annonce** : id, title (64), description (256), adress, mail, date, status (DRAFT / PUBLISHED / ARCHIVED), author → User, category → Category.
 
-- **JSP** : `index.jsp` affiche « Hello the world ».
-- **Servlet** : `HelloServlet` mappée sur `/hello-servlet` affiche aussi « Hello the world ».
-- Accès : page d’accueil `index.jsp` ou lien vers la servlet.
+### Prérequis
 
----
+- Java 11+, Maven, Tomcat (Jakarta EE 10 / Servlet 6), PostgreSQL.
+- Base `MasterAnnonce` créée (`sql/01_create_database.sql`). Les tables peuvent être créées par Hibernate (`hibernate.hbm2ddl.auto=update` dans `persistence.xml`) ou via `sql/04_schema_jpa.sql`.
 
-## Exercice 3 : Passage de paramètre (nom)
+### Démarrage
 
-- **Formulaire** : sur `index.jsp`, un formulaire (méthode POST) permet de saisir votre nom (champ `nom`).
-- **Servlet** : `HelloServlet` reçoit le paramètre en POST (`doPost`) ou en GET (`doGet` avec `?nom=...`) et affiche « Hello the World » suivi du nom.
-- **Sécurité** : le nom est échappé en HTML pour éviter les XSS.
+1. Créer la base : `psql -U postgres -f sql/01_create_database.sql`
+2. Adapter si besoin dans `src/main/resources/META-INF/persistence.xml` : `jdbc.url`, `jdbc.user`, `jdbc.password`.
+3. Les tables sont créées par Hibernate (`hibernate.hbm2ddl.auto=update`) ou via `sql/04_schema_jpa.sql`. Pour disposer d’un utilisateur et de catégories de test, exécuter optionnellement `sql/05_seed_data.sql` (connexion possible avec `admin` / `admin`).
+4. Construire : `./mvnw clean package`
+5. Déployer le WAR dans Tomcat.
+6. Ouvrir `http://localhost:8080/tp1_DevAv/` → accueil ; les URLs protégées redirigent vers `/login`. Se connecter avec un utilisateur présent en base (ex. après exécution de `05_seed_data.sql`).
 
----
+### Fonctionnalités
 
-## Exercice 4 : Connexion à une base de données
+- **Authentification** : login (session), filtre de sécurité, déconnexion.
+- **Annonces** : liste paginée avec recherche par mot-clé, filtre par catégorie et statut ; création (brouillon), modification, détail ; actions Publier / Archiver selon le statut ; suppression.
+- **Validation** : Bean Validation sur les entités ; messages d’erreur affichés dans les JSP ; conservation des valeurs en cas d’erreur.
 
-### 1. Créer la base MasterAnnonce
-- Exécuter `sql/01_create_database.sql` (connecté à PostgreSQL).
-- Exemple : `psql -U postgres -f sql/01_create_database.sql`
+### Problèmes rencontrés et solutions
 
-### 2. Créer la table annonce
-- Se connecter à la base `MasterAnnonce`, exécuter `sql/02_create_table.sql`.
-- Colonnes : `id` (SERIAL PK), `title` (VARCHAR 64), `description` (256), `adress` (64), `mail` (64), `date` (TIMESTAMP).
+1. **LazyInitializationException** : en affichant une annonce (liste ou détail), accéder à `author` ou `category` hors transaction provoquait une erreur. **Solution** : utiliser des requêtes JPQL avec `LEFT JOIN FETCH a.author` et `LEFT JOIN FETCH a.category` (et `findByIdWithAuthorAndCategory`) pour charger les associations dans la même transaction.
+2. **Entités détachées** : lors de la création d’une annonce, l’auteur (User) venant de la session est détaché. **Solution** : dans la couche service, avant `persist`/`merge`, réattacher l’auteur et la catégorie via `em.find(User.class, id)` (et idem pour Category) pour que JPA utilise des entités gérées.
+3. **Nom de table `user`** : réservé en PostgreSQL. **Solution** : mapper l’entité User sur la table `app_user` avec `@Table(name = "app_user")`.
+4. **Pagination avec filtres** : conserver keyword, categoryId et status dans les liens « Précédent / Suivant ». **Solution** : réinjecter ces paramètres dans l’URL de pagination dans la JSP.
 
-### 3. INSERT, UPDATE, DELETE
-- Exécuter `sql/03_sample_crud.sql` pour des exemples d’insertion, mise à jour et suppression.
+### Livrables
 
-### 4. Connexion Java
-- **ConnectionDB.java** : singleton JDBC vers PostgreSQL (adapter `url`, `user`, `passwd` si besoin ; port par défaut 5432).
-- **TestDbServlet** (`/test-db`) : teste la connexion et affiche le nombre d’annonces en base.
-- Dépendance Maven : `postgresql` (JDBC driver).
+- Projet Maven complet.
+- README (architecture, problèmes/solutions).
+- Scripts SQL : `01_create_database.sql`, `02_create_table.sql`, `04_schema_jpa.sql`, `05_seed_data.sql` (optionnel).
+- Tests automatisés : optionnel (bonus TP).
 
 ---
 
-## Exercice 5 : Application annonces (CRUD)
+## TP AIR #1 – Rappel
 
-### Modèle et DAO
-- **Annonce.java** : bean (id, title, description, adress, mail, date).
-- **DAO.java** : classe abstraite avec `getConnection()`, `create`, `find`, `list`, `update`, `delete`.
-- **AnnonceDAO.java** : implémentation CRUD pour la table `annonce`.
+### Exercices 1–4
 
-### Formulaire de saisie
-- **AnnonceAdd.jsp** : formulaire (title, description, adress, mail), méthode POST vers `/AnnonceAdd`.
-- **AnnonceAddServlet** : `doGet()` affiche le formulaire ; `doPost()` valide (champs obligatoires) et insère en base, puis redirige vers la liste.
+- Environnement : Tomcat, Maven, PostgreSQL.
+- Hello World (Servlet & JSP), passage de paramètre, connexion BDD (JDBC puis remplacé par JPA en TP #2).
+- Test BDD : `/test-db` utilise désormais JPA (nombre d’annonces).
 
-### Liste des annonces
-- **AnnonceListServlet** : récupère toutes les annonces via le DAO.
-- **AnnonceList.jsp** : tableau avec liens « Modifier » et « Supprimer ».
+### Exercice 5 (CRUD annonces)
 
-### Mise à jour
-- **AnnonceUpdateServlet** : paramètre `id` dans l’URL (`/AnnonceUpdate?id=123`). `doGet()` affiche le formulaire pré-rempli ; `doPost()` enregistre les modifications.
-- **AnnonceUpdate.jsp** : formulaire valorisé avec les données de l’annonce.
-
-### Suppression
-- **AnnonceDeleteServlet** : paramètre `id` dans l’URL (`/AnnonceDelete?id=123`), supprime l’annonce puis redirige vers la liste. Confirmation via `confirm()` dans le lien (AnnonceList.jsp).
-
-### Accès
-- Depuis la page d’accueil : liens « Liste des annonces » et « Ajouter une annonce ».
+- Refactorisé en TP #2 : couche Service + JPA, login, pagination, statuts, catégories, détail, Publier/Archiver.
 
 ---
 
 ## Lancer l’application
 
-1. Construire : `./mvnw clean package`
-2. Déployer le WAR dans Tomcat (ou utiliser un plugin Maven Tomcat).
-3. Accéder à : `http://localhost:8080/tp1_DevAv/` (adapter le port et le contexte si nécessaire).
+1. `./mvnw clean package`
+2. Déployer `target/tp1_DevAv.war` dans Tomcat.
+3. Accès : `http://localhost:8080/tp1_DevAv/`. Pour se connecter, créer au moins un utilisateur en base (ex. exécuter `sql/05_seed_data.sql` pour des données de test).

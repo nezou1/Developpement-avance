@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ex. 10 – Logging structuré : format key=value pour parsing (logs, agrégation). -->
+<configuration>
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>timestamp=%d{ISO8601} level=%level logger=%logger{20} thread=%thread msg="%message" %ex%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+    <logger name="org.univ_paris8" level="INFO"/>
+    <logger name="org.hibernate.SQL" level="WARN"/>
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+</configuration>

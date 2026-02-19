@@ -1,5 +1,7 @@
 package org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.service;
 
+import org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.exception.BusinessConflictException;
+import org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.exception.NotFoundException;
 import org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.model.*;
 import org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.persistence.JpaUtil;
 import org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.repository.AnnonceRepository;
@@ -94,6 +96,39 @@ public class AnnonceService {
             repo.deleteById(id);
             return null;
         });
+    }
+
+    /**
+     * Exercice 7 – Mise à jour avec règles métier : seul l'auteur, annonce non PUBLISHED.
+     */
+    public Annonce updateWithAuth(Annonce annonce, Long currentUserId) {
+        if (currentUserId == null) {
+            throw new BusinessConflictException("Authentification requise");
+        }
+        if (!currentUserId.equals(annonce.getAuthor().getId())) {
+            throw new BusinessConflictException("Seul l'auteur peut modifier l'annonce");
+        }
+        if (annonce.getStatus() == AnnonceStatus.PUBLISHED) {
+            throw new BusinessConflictException("Une annonce publiée ne peut plus être modifiée");
+        }
+        return update(annonce);
+    }
+
+    /**
+     * Exercice 7 – Suppression avec règles métier : seul l'auteur, annonce doit être ARCHIVED.
+     */
+    public void deleteWithAuth(Long id, Long currentUserId) {
+        if (currentUserId == null) {
+            throw new BusinessConflictException("Authentification requise");
+        }
+        Annonce a = findById(id).orElseThrow(() -> new NotFoundException("Annonce inexistante"));
+        if (!currentUserId.equals(a.getAuthor().getId())) {
+            throw new BusinessConflictException("Seul l'auteur peut supprimer l'annonce");
+        }
+        if (a.getStatus() != AnnonceStatus.ARCHIVED) {
+            throw new BusinessConflictException("Archivage obligatoire avant suppression");
+        }
+        delete(id);
     }
 
     public void publish(Long id) {

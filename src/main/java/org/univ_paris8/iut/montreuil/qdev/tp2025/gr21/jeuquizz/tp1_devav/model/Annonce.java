@@ -16,6 +16,9 @@ public class Annonce {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @NotBlank(message = "Le titre est obligatoire")
     @Size(max = 64)
     @Column(nullable = false, length = 64)
@@ -144,5 +147,13 @@ public class Annonce {
 
     public void setCategory(Category category) {
         this.category = category;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

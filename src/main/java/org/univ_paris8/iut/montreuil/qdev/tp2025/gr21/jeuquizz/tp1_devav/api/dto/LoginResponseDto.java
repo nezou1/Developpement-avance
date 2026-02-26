@@ -1,10 +1,13 @@
 package org.univ_paris8.iut.montreuil.qdev.tp2025.gr21.jeuquizz.tp1_devav.api.dto;
 
 /**
- * Réponse POST /api/login.
+ * Ex. 4 – Sortie POST /api/auth/login.
  */
 public class LoginResponseDto {
     private String token;
+
+    public LoginResponseDto() {
+    }
 
     public LoginResponseDto(String token) {
         this.token = token;

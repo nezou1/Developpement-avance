@@ -1,143 +1,136 @@
-# MasterAnnonce – TP Dev Avancé #3
+# MasterAnnonce – TP Dev Avancé #4 (Spring Boot)
 
-Backend API REST sécurisé (JAX-RS, JPA/Hibernate), sans Spring. L’application expose une API JSON sous le préfixe `/api`, avec authentification par token et règles métier sur les annonces.
+API REST Spring Boot (migration depuis TP3). Sécurité JWT, Spring Data JPA, MapStruct, OpenAPI, Docker, CI.
 
 ---
 
-## Architecture (TP3)
-
-Architecture en **couches** :
+## Architecture (TP4)
 
 | Couche | Rôle |
 |--------|------|
-| **API REST (JAX-RS)** | Ressources sous `/api` : `HelloWorldResource`, `ParamsResource`, `AnnonceResource`, `LoginResource`. DTOs en entrée/sortie, pas de logique métier dans les ressources. |
-| **Sécurité** | `AuthFilter` (ContainerRequestFilter) : vérification du header `Authorization: Bearer <token>` sur les chemins protégés ; chemins publics : `login`, `helloWorld`, `params`. `TokenStore` en mémoire (token → userId). |
-| **Service** | `AnnonceService` : logique métier, transactions, règles (auteur seul peut modifier/supprimer, annonce PUBLISHED non modifiable, archivage obligatoire avant suppression). |
-| **Persistence** | Repositories JPA (JPQL), `JpaUtil`, entités `Annonce` (avec `@Version`), `User`, `Category`. |
+| **Controller** | `AnnonceController`, `AuthController`, `MetaController`. DTO uniquement, `@Valid`, codes HTTP. |
+| **Service** | `AnnonceService` : logique métier, transactions, conversions via MapStruct. |
+| **Repository** | Spring Data JPA : `AnnonceRepository`, `UserRepository`, `CategoryRepository`. Specifications pour recherche multi-critères. |
+| **Sécurité** | JWT (signé, userId, rôles, expiration). `JwtFilter`, `SecurityFilterChain` stateless. Rôles : ROLE_USER, ROLE_ADMIN. |
+| **Logging** | AOP `@Around` sur les services (durée, exceptions). Correlation ID (MDC). |
 
-- **DTOs** : `AnnonceResponseDto`, `AnnonceCreateRequestDto`, `AnnonceUpdateRequestDto`, `PageDto`, `LoginRequestDto` / `LoginResponseDto`, `ErrorResponseDto`. Mapping via `AnnonceMapper`.
-- **Erreurs** : gestion centralisée par `ExceptionMapper` → réponses JSON normalisées (`ErrorResponseDto`) et codes HTTP : 400 (validation), 404 (ressource inexistante), 409 (conflit métier), 500 (erreur interne).
-
----
-
-## Choix de configuration JAX-RS
-
-- **Implémentation** : **Jersey** (GlassFish) 3.1.5, avec `jersey-container-servlet`, `jersey-hk2`, `jersey-media-json-jackson` pour le JSON.
-- **Point d’entrée** : classe `JaxRsApplication` avec `@ApplicationPath("api")`, enregistrée dans `web.xml` via la servlet `ServletContainer` et l’init-param `jakarta.ws.rs.Application`. Toutes les ressources sont sous `http://.../tp1_DevAv/api/...`.
-- **Enregistrement explicite** : `getClasses()` retourne un `Set` fixe de classes (ressources, filtre, mappers d’exception). Pas de scan de paquet : chargement maîtrisé, pas de dépendances circulaires, déploiement prévisible.
-
----
-
-## API REST – Endpoints
-
-| Verbe | URI | Description |
-|-------|-----|-------------|
-| GET | `/api/helloWorld` | Réponse JSON simple (test). |
-| GET | `/api/params` | QueryParams : `name`, `age`. |
-| GET | `/api/params/{id}` | PathParam `id`. |
-| POST | `/api/login` | Corps JSON `{ "username", "password" }` → `{ "token" }`. |
-| GET | `/api/annonces` | Liste paginée (query : `page`, `size`, `keyword`, `categoryId`, `status`). **Protégé.** |
-| GET | `/api/annonces/{id}` | Détail d’une annonce. **Protégé.** |
-| POST | `/api/annonces` | Création (corps JSON ; auteur = utilisateur connecté si token fourni). **Protégé.** |
-| PUT | `/api/annonces/{id}` | Mise à jour (seul l’auteur, annonce non PUBLISHED). **Protégé.** |
-| PATCH | `/api/annonces/{id}` | **Bonus** – Mise à jour partielle (même règles que PUT). **Protégé.** |
-| DELETE | `/api/annonces/{id}` | Suppression (seul l’auteur, annonce doit être ARCHIVED). **Protégé.** |
-
-Endpoints protégés : envoyer le header **`Authorization: Bearer <token>`** (token obtenu via `POST /api/login`).
-
----
-
-## Authentification
-
-1. **Login** : `POST /api/login` avec `{ "username": "admin", "password": "admin" }` → réponse `{ "token": "..." }`.
-2. **Requêtes protégées** : ajouter à chaque requête le header `Authorization: Bearer <token>`.
-3. Absence ou token invalide → **401 Unauthorized**.
-
-**Bonus JAAS** : le login et le filtre utilisent JAAS (LoginContext `MasterAnnonceLogin` pour le login, `MasterAnnonceToken` pour chaque requête protégée). Le Subject est reconstruit à chaque requête (UserPrincipal + RolePrincipal). Pour activer JAAS au démarrage de Tomcat, ajouter l’option JVM :  
-`-Djava.security.auth.login.config=<chemin_vers>/jaas.conf`  
-(le fichier `jaas.conf` est dans `src/main/resources` ; après build, il se trouve dans le WAR sous `WEB-INF/classes/jaas.conf` — vous pouvez le copier à la racine du serveur et pointer vers ce chemin.)
-
-Utilisateurs de test (après exécution de `sql/05_seed_data.sql`) : `admin` / `admin`, `root` / `root`.
-
----
-
-## Prérequis
-
-- **Java 11+** (ou 17/20), **Maven**, **Tomcat 10+** (Jakarta EE 10), **PostgreSQL**.
-- Base `MasterAnnonce` créée ; tables créées/mises à jour par Hibernate (`hibernate.hbm2ddl.auto=update`) ou via les scripts SQL.
+- **DTOs** : AnnonceResponseDto, AnnonceCreateRequestDto, AnnonceUpdateRequestDto, PageDto, LoginRequestDto/LoginResponseDto, ErrorResponseDto. Mapping MapStruct (AnnonceMapper, UserMapper, CategoryMapper).
+- **Erreurs** : `@RestControllerAdvice` → ErrorResponseDto, 400/401/403/404/409/500.
 
 ---
 
 ## Démarrage
 
-1. Créer la base : `psql -U postgres -f sql/01_create_database.sql`
-2. Adapter si besoin dans `src/main/resources/META-INF/persistence.xml` : `jdbc.url`, `jdbc.user`, `jdbc.password`.
-3. Données de test (optionnel) : exécuter `sql/05_seed_data.sql` (utilisateurs `admin`/`admin`, `root`/`root` et catégories).
-4. Build : `./mvnw clean package`
-5. Déployer le WAR dans Tomcat (ex. `target/tp1_DevAv.war`).
-6. Accès API : `http://localhost:8080/tp1_DevAv/api/...`  
-   Exemple : `GET http://localhost:8080/tp1_DevAv/api/helloWorld`
+1. PostgreSQL : créer la base `MasterAnnonce` (ex. `sql/01_create_database.sql`).
+2. `./mvnw spring-boot:run` — l'application démarre sur **http://localhost:8080**.
+3. Au premier démarrage (base vide), les utilisateurs `admin` / `admin` et `root` / `root` sont créés (mots de passe BCrypt).
+
+---
+
+## API REST
+
+| Verbe | URI | Description |
+|-------|-----|-------------|
+| POST | `/api/auth/login` | Corps `{ "username", "password" }` → `{ "token" }`. JWT signé, expiration. |
+| GET | `/api/annonces` | Liste paginée (q, status, categoryId, authorId, fromDate, toDate, sort, page, size). **Protégé.** |
+| GET | `/api/annonces/{id}` | Détail. **Protégé.** |
+| POST | `/api/annonces` | Création. **Protégé.** |
+| PUT | `/api/annonces/{id}` | Mise à jour complète (seul l'auteur, annonce non PUBLISHED). **Protégé.** |
+| PATCH | `/api/annonces/{id}` | Mise à jour partielle (champs null ignorés). **Protégé.** |
+| DELETE | `/api/annonces/{id}` | Suppression (seul l'auteur, annonce ARCHIVED). **Protégé.** |
+| POST | `/api/annonces/{id}/archive` | Archivage. **Réservé ADMIN.** |
+| GET | `/api/meta/annonces` | Champs triables / filtrables (introspection). **Protégé.** |
+
+Endpoints protégés : header **`Authorization: Bearer <token>`**.
+
+---
+
+## Exercices réalisés
+
+- **Ex. 1** : Migration Spring Boot 3.5.5 (pom, application.yml, port 8080).
+- **Ex. 2** : Endpoints REST Spring MVC, MapStruct (AnnonceMapper, UserMapper, CategoryMapper), DTOs uniquement. PATCH partiel via `@BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)`.
+- **Ex. 3** : Spring Data JPA, pagination, Specifications (AnnonceSpecifications), introspection (`/api/meta/annonces`).
+- **Ex. 4** : POST `/api/auth/login` → JWT signé (userId, rôles, expiration).
+- **Ex. 5** : SecurityFilterChain, JwtFilter, stateless, publics `/api/auth/login`, protégés `/api/**`, ROLE_USER / ROLE_ADMIN.
+- **Ex. 6** : Règles métier (auteur, PUBLISHED non modifiable), @PreAuthorize, AOP logging (durée, exceptions), Correlation ID (MDC).
+- **Ex. 7** : Tests unitaires service (Mockito) – 9 cas : findById, create, update (auteur, PUBLISHED), delete (auteur, non archivé), archive (ok + notFound).
+- **Ex. 8** : Tests d'intégration REST (MockMvc) – login valide/invalide, 401 sans token, 401 token invalide, 403 rôle insuffisant, 404 non trouvé, 201 création.
+- **Ex. 9** : Base de test H2 in-memory (profil `test`). Voir justification ci-dessous.
+- **Ex. 10** : SpringDoc OpenAPI, `/swagger-ui.html`, exemples.
+- **Ex. 11** : Actuator `/actuator/health`, `/actuator/info`, health PostgreSQL.
+- **Ex. 12** : Dockerfile multi-stage, docker-compose (app + postgres).
+- **Ex. 13** : CI GitHub Actions (`.github/workflows/ci.yml`), checkout, Java 17, cache Maven, `mvn clean verify`, artifact `master-annonce-jar`.
+
+---
+
+## Docker
+
+```bash
+docker-compose up --build
+```
+
+Lance PostgreSQL et l'application. API : http://localhost:8080.
+
+---
+
+## CI
+
+Fichier : `.github/workflows/ci.yml`.
+
+- Déclenchement : push sur toutes les branches, pull_request vers main/master.
+- Étapes : checkout → Java 17 (Temurin) + cache Maven → `mvn -B clean verify` → upload artifact `master-annonce-jar`.
+- Les tests utilisent H2 (profil `test`), pas de Docker requis dans la CI.
+
+**Preuve du dernier workflow** : consultez l'onglet **Actions** du dépôt GitHub pour voir le dernier run vert et télécharger l'artifact `master-annonce-jar`.
+
+---
+
+## Collection Postman
+
+Fichier : [`postman/MasterAnnonce.postman_collection.json`](postman/MasterAnnonce.postman_collection.json)
+
+Importer dans Postman. Variables : `baseUrl = http://localhost:8080`, `token` (rempli automatiquement après login).
+
+---
+
+## Choix de la base de données en CI
+
+**Stratégie retenue : H2 in-memory (profil `test`)**
+
+Justification : les tests d'intégration s'exécutent avec un profil Spring Boot dédié (`test`) qui substitue PostgreSQL par une base H2 en mémoire. Ce choix est motivé par :
+
+1. **Simplicité et rapidité** : H2 démarre instantanément, sans agent Docker ni service externe dans le pipeline.
+2. **Isolation garantie** : chaque exécution repart d'une base vide (`create-drop`), sans état résiduel entre les tests.
+3. **Reproductibilité** : la CI s'exécute sur n'importe quelle machine sans pré-requis d'infrastructure.
+4. **Compromis acceptable** : le schéma JPA est identique (Hibernate génère le DDL pour les deux dialectes) et les règles métier ne dépendent pas de fonctionnalités spécifiques à PostgreSQL.
+
+La dépendance Testcontainers est conservée dans le `pom.xml` pour permettre des tests d'intégration "réels" en local (avec Docker) si nécessaire.
 
 ---
 
 ## Problèmes rencontrés et solutions
 
-1. **Port 8080 déjà utilisé** : un autre processus (souvent une instance Tomcat) occupe le port. Arrêter ce processus (`kill <PID>`) ou configurer Tomcat sur un autre port (ex. 8081).
+### 1. Lazy loading dans les logs AOP
+**Problème** : le `LoggingAspect` interceptait les méthodes de service et tentait de sérialiser les objets retournés pour les logger. Les entités JPA avec des relations `FetchType.LAZY` (ex. `author`, `category` sur `Annonce`) déclenchaient un `LazyInitializationException` hors contexte de session Hibernate.
 
-2. **Connexion refusée avec root/root** : le seed initial ne créait que l’utilisateur `admin`/`admin`. Un utilisateur `root`/`root` a été ajouté dans `sql/05_seed_data.sql` ; exécuter ce script (ou l’INSERT correspondant) pour pouvoir se connecter en root.
+**Solution** : ne jamais logger l'objet retourné directement. L'aspect ne logue que le nom de la méthode, la durée et le type d'exception, sans toucher aux objets métier. Les DTOs (retournés par les services) ne posent pas ce problème puisque le mapping MapStruct s'effectue à l'intérieur de la transaction.
 
-3. **Réponses 401 sur les annonces** : les endpoints `/api/annonces` sont protégés. Il faut d’abord appeler `POST /api/login` pour obtenir un token, puis envoyer `Authorization: Bearer <token>` sur chaque requête vers les annonces.
+### 2. PATCH vs PUT – mise à jour partielle
+**Problème** : MapStruct, par défaut, écrase tous les champs de l'entité cible avec les valeurs du DTO, y compris les `null`. Utiliser la même méthode `updateEntity` pour PUT et PATCH effaçait les champs non envoyés par le client.
 
-4. **Erreur 409 « Une annonce publiée ne peut plus être modifiée »** : règle métier (Ex. 7). Seules les annonces en statut DRAFT ou ARCHIVED peuvent être modifiées via PUT.
+**Solution** : ajout d'une méthode `patchEntity` distincte dans `AnnonceMapper`, annotée avec `@BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)`. MapStruct ignore alors les propriétés null du DTO source, permettant une mise à jour vraiment partielle. Le contrôleur PATCH appelle `service.patch()` qui utilise `patchEntity`, tandis que PUT continue d'utiliser `updateEntity`.
 
-5. **Erreur 409 « Archivage obligatoire avant suppression »** : la suppression (DELETE) n’est autorisée que pour une annonce déjà ARCHIVED. Il faut d’abord appeler l’action « Archiver » (ou un endpoint dédié si exposé) avant de supprimer.
+### 3. BadCredentialsException retournait HTTP 500
+**Problème** : lors d'un login avec un mauvais mot de passe, `AuthenticationManager.authenticate()` lève une `BadCredentialsException`. Le `@RestControllerAdvice` avait un handler `Exception.class` générique qui la capturait et retournait HTTP 500 au lieu de 401.
 
-6. **Exceptions non interceptées** : toute exception non gérée rendrait l’API inutilisable. Un `GenericExceptionMapper` (ExceptionMapper&lt;Throwable&gt;) renvoie systématiquement une réponse 500 avec un JSON normalisé (`ErrorResponseDto`), afin que l’API reste cohérente même en cas d’erreur interne.
+**Solution** : ajout d'un handler spécifique `@ExceptionHandler({BadCredentialsException.class, UsernameNotFoundException.class})` dans `GlobalExceptionHandler` retournant HTTP 401 avec un message générique "Identifiants invalides" (sans divulguer si c'est le login ou le mot de passe qui est incorrect).
 
----
+### 4. Gestion des rôles simplifiée
+**Problème** : l'entité `User` ne possède pas de champ `roles` en base de données, rendant impossible l'attribution de rôles différents par utilisateur.
 
-## Partie IV – Tests & industrialisation
+**Solution** : pour ce TP, `UserDetailsServiceImpl` attribue systématiquement `ROLE_USER` et `ROLE_ADMIN` à tous les utilisateurs authentifiés. En production, il faudrait ajouter une relation `@ManyToMany` entre `User` et une entité `Role`, ou un champ `@ElementCollection` de rôles.
 
-- **Ex. 8 – Tests Repository** : `AnnonceRepositoryIntegrationTest` (H2 in-memory, jeu de données chargé via `TestDataSeeder` avant les scénarios), tests de pagination, recherche par mot-clé, statut, catégorie, `findByAuthor` avec pagination.
-- **Ex. 9 – Tests API REST** : tests unitaires (`AnnonceMapperTest`), tests d’intégration REST (`AnnonceApiIntegrationTest` avec Jersey Test / Grizzly) : vérification des codes HTTP (200, 401, 404) et des payloads (helloWorld, params, login, annonces avec/sans token).
-- **Ex. 10** :  
-  - **Profils Maven** : `./mvnw test -P unit` (exclut les tests d’intégration et repository), `./mvnw test -P integration` (uniquement les tests *Integration* et repository). **Intérêt de les séparer** : les tests unitaires sont rapides et ne dépendent pas de la BDD/réseau ; on les lance souvent en dev. Les tests d’intégration sont plus lents et valident le comportement global ; on les lance avant un commit ou en CI.  
-  - **Logging structuré** : SLF4J + Logback (`logback.xml`), format `timestamp=... level=... logger=... msg="..."` pour faciliter l’analyse et l’agrégation des logs.  
-  - **Tests de charge simples** : `LoadTest` (100 requêtes GET helloWorld, seuil de temps).  
-  - **Documentation API** : `openapi.yaml` (OpenAPI 3.0) à la racine du projet.
+### 5. Tests d'intégration avec H2 vs PostgreSQL
+**Problème** : certaines fonctionnalités JPQL (notamment les jointures fetch dans `findByIdWithAuthorAndCategory`) pouvaient avoir un comportement légèrement différent entre les dialectes H2 et PostgreSQL.
 
-## Bonus implémentés
-
-- **PATCH** : `PATCH /api/annonces/{id}` — mise à jour partielle (même sémantique que PUT), corps JSON avec champs optionnels.
-- **JAAS** : `jaas.conf` (MasterAnnonceLogin + MasterAnnonceToken), `DbLoginModule`, `TokenLoginModule`, `UserPrincipal`, `RolePrincipal` ; login et filtre reconstruisent l’identité via JAAS.
-- **Tests JAAS** : `DbLoginModuleTest`, `TokenLoginModuleTest` (H2 in-memory, config JAAS en test), `LoginJaasIntegrationTest` (flux login → token → Subject). Lancer avec :  
-  `./mvnw test -Dtest="*DbLoginModule*,*TokenLoginModule*,*LoginJaas*"`  
-  (nécessite une connexion Maven pour les dépendances de test ; H2 est en scope test.)
-
-## Livrables
-
-- Projet Maven complet (JAX-RS Jersey, JPA/Hibernate, Bean Validation, pas de Spring).
-- README : architecture, choix JAX-RS, API, bonus, problèmes et solutions.
-- Scripts SQL : `sql/01_create_database.sql`, `sql/04_schema_jpa.sql`, `sql/05_seed_data.sql`.
-- Tests automatisés : tests Repository (Ex. 8), tests API unitaires et intégration (Ex. 9), tests JAAS (bonus), profils unit/integration (Ex. 10), test de charge (LoadTest).
-- Postman : collection à fournir pour tester les endpoints (login puis annonces avec token).
-
----
-
-## Contexte – TP AIR #1 & #2
-
-L’application conserve l’interface JSP/Servlets (liste, détail, création, modification, login par session) du TP2. Le TP3 ajoute une **API REST** en parallèle sous `/api`, utilisable sans JSP (client JSON uniquement). Modèle et couche service sont partagés ; la sécurité API est stateless (token), celle des JSP reste par session.
-
-### Rappel TP2
-
-- **Web** : Servlets, JSP, filtre d’authentification.
-- **Service** : `AnnonceService`, transactions.
-- **Persistence** : Repositories JPA (JPQL), `JpaUtil`.
-- Connexion possible via l’écran JSP avec `admin`/`admin` (ou `root`/`root` après seed).
-
-### Lancer l’application
-
-1. `./mvnw clean package`
-2. Déployer `target/tp1_DevAv.war` dans Tomcat.
-3. Accueil JSP : `http://localhost:8080/tp1_DevAv/`
-4. API : `http://localhost:8080/tp1_DevAv/api/...` (voir tableau des endpoints ci-dessus).
+**Solution** : la requête JPQL utilisée (`LEFT JOIN FETCH`) est standard et supportée par les deux dialectes. Les tests ont été vérifiés avec H2 et l'application testée manuellement avec PostgreSQL via Docker Compose.

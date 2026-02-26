@@ -1,0 +1,379 @@
+{
+  "info": {
+    "name": "MasterAnnonce API",
+    "description": "Collection Postman pour l'API MasterAnnonce (TP4 – Spring Boot). Importer puis définir baseUrl et lancer Login pour remplir le token automatiquement.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "    pm.test('Token reçu', function () { pm.expect(json.token).to.be.a('string'); });",
+                  "}",
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Authentification. Remplit automatiquement la variable `token`."
+          }
+        },
+        {
+          "name": "Login – identifiants invalides (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"mauvais_mdp\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Doit retourner 401."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Annonces",
+      "item": [
+        {
+          "name": "Lister les annonces",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Réponse paginée', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('content');",
+                  "    pm.expect(json).to.have.property('total');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces?page=1&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "q", "value": "", "disabled": true },
+                { "key": "status", "value": "DRAFT", "disabled": true },
+                { "key": "categoryId", "value": "1", "disabled": true },
+                { "key": "authorId", "value": "1", "disabled": true },
+                { "key": "fromDate", "value": "2024-01-01T00:00:00Z", "disabled": true },
+                { "key": "toDate", "value": "2026-12-31T23:59:59Z", "disabled": true },
+                { "key": "sort", "value": "date,asc", "disabled": true }
+              ]
+            },
+            "description": "Liste paginée avec filtres. Activer les query params selon besoin."
+          }
+        },
+        {
+          "name": "Détail d'une annonce",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 ou 404', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces", "1"]
+            },
+            "description": "Remplacer 1 par l'id réel d'une annonce."
+          }
+        },
+        {
+          "name": "Créer une annonce",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Statut DRAFT', function () {",
+                  "    pm.expect(pm.response.json().status).to.equal('DRAFT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Vélo à vendre\",\n  \"description\": \"VTT en bon état, 21 vitesses.\",\n  \"adress\": \"Paris 11\",\n  \"mail\": \"vendeur@example.com\",\n  \"authorId\": 1,\n  \"categoryId\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces"]
+            },
+            "description": "Créer une annonce. Ajuster authorId avec l'id réel de l'utilisateur connecté."
+          }
+        },
+        {
+          "name": "Mettre à jour une annonce (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Vélo à vendre – MAJ\",\n  \"description\": \"Description mise à jour.\",\n  \"adress\": \"Paris 12\",\n  \"mail\": \"vendeur@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces", "1"]
+            },
+            "description": "Mise à jour complète. Seul l'auteur peut modifier. L'annonce doit être en statut DRAFT."
+          }
+        },
+        {
+          "name": "Mise à jour partielle (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Nouveau titre seulement\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces", "1"]
+            },
+            "description": "Mise à jour partielle. Seuls les champs présents dans le body sont modifiés. Les champs absents (null) sont ignorés."
+          }
+        },
+        {
+          "name": "Supprimer une annonce",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces", "1"]
+            },
+            "description": "Suppression. L'annonce doit être en statut ARCHIVED. Seul l'auteur peut supprimer."
+          }
+        },
+        {
+          "name": "Archiver une annonce (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Statut ARCHIVED', function () {",
+                  "    pm.expect(pm.response.json().status).to.equal('ARCHIVED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/annonces/1/archive",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "annonces", "1", "archive"]
+            },
+            "description": "Archivage réservé aux ADMIN. Retourne 403 si ROLE_USER seulement."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Meta / Introspection",
+      "item": [
+        {
+          "name": "Champs filtrables et triables",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Présence de sortableFields', function () {",
+                  "    pm.expect(pm.response.json()).to.have.property('sortableFields');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/meta/annonces",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "meta", "annonces"]
+            },
+            "description": "Retourne via réflexion les champs triables et filtrables de l'entité Annonce."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Observabilité",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["actuator", "health"]
+            },
+            "description": "État de l'application et de la connexion PostgreSQL."
+          }
+        },
+        {
+          "name": "Info",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/actuator/info",
+              "host": ["{{baseUrl}}"],
+              "path": ["actuator", "info"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
